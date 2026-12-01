@@ -241,10 +241,21 @@ def _norm(t: str) -> str:
 async def _find(client, name: str):
     """Canale per id numerico, @username o titolo (maiuscole ignorate, basta una parte del titolo se è unica)."""
     if name.lstrip("-").isdigit():
+        want = int(name)
+        try:                                                              # prima tra le chat del tuo account (così l'id si trova anche se la sessione non lo ha in memoria)
+            for d_ in await client.get_dialogs():
+                if d_.id == want or abs(d_.id) == abs(want) or str(d_.id) == f"-100{abs(want)}":
+                    return d_.entity
+        except Exception:
+            pass
         try:
-            return await client.get_entity(int(name))
+            return await client.get_entity(want)
         except ValueError:
             sys.exit(f"Nessuna chat con id {name} nel tuo account. Esegui --elenca e copia l'id reale (il numero nell'esempio della guida è inventato).")
+        except Exception as e:
+            if type(e).__name__ in ("ChannelPrivateError", "ChannelInvalidError", "PeerIdInvalidError"):
+                sys.exit(f"Il tuo account Telegram non vede il canale {name}: non sei iscritto, sei stato rimosso oppure l'id è sbagliato. Controlla con --elenca (l'id che compare lì è quello giusto).")
+            raise
     if name.startswith("@"):
         return await client.get_entity(name)
     norm = _norm(name)
@@ -292,8 +303,8 @@ def start_channel_feed(name: str, q, notify=None) -> None:
             for i, nm in enumerate(names[1:], start=1):
                 try:
                     extras.append((i, nm, await _find(client, nm)))
-                except SystemExit as e:                                          # un canale aggiuntivo non trovato non deve fermare il primo
-                    tell(f"Canale aggiuntivo «{nm}» non collegato: {e}")
+                except (SystemExit, Exception) as e:                             # un canale aggiuntivo non trovato o non accessibile non deve fermare il primo
+                    tell(f"Canale aggiuntivo «{nm}» NON collegato ({type(e).__name__}): {e}. Gli altri canali funzionano.")
             try:                                                                 # elenco dei canali (indice -> nome) per Gestione Conti
                 import json as _j
                 (JOURNAL / "canali.json").write_text(_j.dumps({"0": title, **{str(i): getattr(e, "title", None) or nm for i, nm, e in extras}}, ensure_ascii=False), encoding="utf-8")
