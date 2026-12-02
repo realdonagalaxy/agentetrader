@@ -306,6 +306,16 @@ def code_version() -> str:
         return ""
 
 
+def window_info() -> dict:
+    """Fascia oraria di apertura dei trade e se adesso è aperta (per la pagina Automatico)."""
+    try:
+        from src import mt5_orders as mo
+        c = mo.window_config()
+        return {"on": c["on"], "text": mo.window_text(), "open": mo.window_open()}
+    except Exception as e:
+        return {"on": False, "text": "", "open": True, "error": str(e)[:100]}
+
+
 def version_info() -> dict:
     """Numero di versione (file VERSION, formato MAJOR.MINOR.PATCH) e codice breve dell'ultimo aggiornamento (git), letti una volta sola."""
     global _VERSION
@@ -467,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (WEB / "accounts.html").read_bytes(), "text/html; charset=utf-8")
         try:
             if path == "/api/accounts":
-                return self._json({"accounts": ma.list_accounts(), "simulator": os.environ.get("MT5_SIMULATOR") == "1", "signals": signals_enabled(), **version_info()})
+                return self._json({"accounts": ma.list_accounts(), "simulator": os.environ.get("MT5_SIMULATOR") == "1", "signals": signals_enabled(), **version_info(), "window": window_info()})
             if path == "/api/channels":                                            # canali di segnali conosciuti (titoli letti dall'ascolto; altrimenti i nomi in TELEGRAM_CANALE)
                 names = []
                 try:

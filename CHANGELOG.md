@@ -6,6 +6,9 @@ Versioni nel formato MAJOR.MINOR.PATCH:
 - **MAJOR** (2.0.0): cambi di architettura o modifiche non compatibili con dati e impostazioni esistenti.
 Quando sale MINOR, PATCH torna a 0; quando sale MAJOR, MINOR e PATCH tornano a 0. Una correzione che cambia il comportamento degli ordini va comunque annotata qui.
 
+## 1.2.0 — 02/12/2026
+- Fascia oraria di apertura: i segnali aprono trade solo da lunedì 15:30 a venerdì 19:00 (ora italiana); fuori fascia sono ignorati, anche per la seconda posizione dopo TP1. Indicata nella pagina Automatico; configurabile con `FINESTRA*` in `config.env`.
+
 ## 1.1.1 — 01/12/2026
 - Correzione: un canale aggiuntivo non accessibile (id sbagliato, account non iscritto: ChannelPrivateError) non ferma più la lettura degli altri canali; il messaggio dice quale canale è il problema. Gli id numerici dei canali si cercano prima tra le chat del tuo account.
 

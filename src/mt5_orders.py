@@ -192,6 +192,55 @@ def release_signal(sig_id, account) -> None:
         pass
 
 
+# ---------- fascia oraria di apertura (decisione 02/12/2026): si aprono trade solo da lun 15:30 a ven 19:00, ora italiana ----------
+DAYS = {"lun": 0, "mar": 1, "mer": 2, "gio": 3, "ven": 4, "sab": 5, "dom": 6}
+_TZ_WARNED = False
+
+
+def _slot(txt: str) -> int:
+    """«lun 15:30» -> minuto della settimana (lunedì 00:00 = 0)."""
+    m = re.fullmatch(r"\s*([a-zà]{3})\w*\s+(\d{1,2}):(\d{2})\s*", txt.lower())
+    if not m or m.group(1) not in DAYS:
+        raise ValueError(f"orario «{txt}» non valido: scrivi per esempio «lun 15:30»")
+    return DAYS[m.group(1)] * 1440 + int(m.group(2)) * 60 + int(m.group(3))
+
+
+def window_config() -> dict:
+    """Fascia oraria in cui si aprono i trade. FINESTRA=0 la spegne; FINESTRA_INIZIO / FINESTRA_FINE (es. «lun 15:30», «ven 19:00») e FINESTRA_FUSO (default Europe/Rome) la cambiano."""
+    on = os.environ.get("FINESTRA", "").strip().lower() not in ("0", "no", "off", "false")
+    ini, fin = os.environ.get("FINESTRA_INIZIO") or "lun 15:30", os.environ.get("FINESTRA_FINE") or "ven 19:00"
+    return {"on": on, "start": _slot(ini), "end": _slot(fin), "start_txt": ini, "end_txt": fin, "tz": os.environ.get("FINESTRA_FUSO") or "Europe/Rome"}
+
+
+def window_now(now=None) -> datetime:
+    global _TZ_WARNED
+    cfg = window_config()
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(cfg["tz"])
+        return (now.astimezone(tz) if now else datetime.now(tz))
+    except Exception:
+        if not _TZ_WARNED:
+            _TZ_WARNED = True
+            print(f"Fuso orario «{cfg['tz']}» non disponibile (pip install tzdata): uso l'ora del PC.", flush=True)
+        return now.astimezone() if now else datetime.now().astimezone()
+
+
+def window_open(now=None) -> bool:
+    """True se adesso si possono aprire trade (inizio compreso, fine esclusa)."""
+    cfg = window_config()
+    if not cfg["on"]:
+        return True
+    t = window_now(now)
+    mow = t.weekday() * 1440 + t.hour * 60 + t.minute
+    return (cfg["start"] <= mow < cfg["end"]) if cfg["start"] <= cfg["end"] else (mow >= cfg["start"] or mow < cfg["end"])
+
+
+def window_text() -> str:
+    c = window_config()
+    return f"dal {c['start_txt']} al {c['end_txt']} (ora {'italiana' if c['tz'] == 'Europe/Rome' else c['tz']})"
+
+
 def broker_symbol(sym: str) -> str:
     """Primo nome candidato (compatibilità): MT5_SYMBOL può contenere più nomi separati da virgola; per la scelta vera, sul terminale del conto, vedi resolve_symbol."""
     return symbol_candidates(sym)[0]
@@ -238,6 +287,8 @@ def execute(mt5, sig: dict, dry: bool = False, lots: float = LOTS, tag: str = ""
     partial (0-1, solo con target > 1): quota dei lotti che si chiude a TP1; il resto passa a pareggio (BE) quando TP1 viene toccato e corre fino al TP scelto.
     Servono un conto in modalità hedging e lotti divisibili, altrimenti si apre un'unica posizione con il TP scelto e il messaggio lo dice.
     Internamente il TP scelto passa come «tp1» (controlli e filtri valgono per quello) e «tp_parz» è il TP1 vero del segnale."""
+    if not window_open():
+        raise ValueError(f"fuori dalla fascia oraria di apertura: si aprono trade {window_text()}. Il segnale non viene applicato.")
     if target not in (1, 2, 3):
         target = 1
     if target == 1:
@@ -605,6 +656,8 @@ def open_followup(mt5, pending: dict, t: dict, bot) -> None:
         why = "conto reale senza consenso"
     elif [p for p in (mt5.positions_get() or []) if p.magic == MAGIC] + [o for o in (mt5.orders_get() or []) if o.magic == MAGIC]:
         why = "c'è già un altro trade in corso sul conto"
+    elif not window_open():
+        why = f"fuori dalla fascia oraria di apertura ({window_text()})"
     if not why:
         ref = tick.bid if buy else tick.ask                              # prezzo su cui scattano SL e TP
         px = tick.ask if buy else tick.bid
