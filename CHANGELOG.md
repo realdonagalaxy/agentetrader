@@ -6,6 +6,9 @@ Versioni nel formato MAJOR.MINOR.PATCH:
 - **MAJOR** (2.0.0): cambi di architettura o modifiche non compatibili con dati e impostazioni esistenti.
 Quando sale MINOR, PATCH torna a 0; quando sale MAJOR, MINOR e PATCH tornano a 0. Una correzione che cambia il comportamento degli ordini va comunque annotata qui.
 
+## 1.2.1 — 10/12/2026
+- Correzione: se MT5 restituiva prezzo 0.00 (simbolo appena attivato, mercato chiuso o terminale non collegato) il segnale veniva rifiutato con «il prezzo (0.00) ha già superato lo SL». Ora il programma aspetta fino a 5 secondi una quotazione valida e, se non arriva, rifiuta con un messaggio che spiega il vero motivo. Vale anche per la seconda posizione dopo TP1.
+
 ## 1.2.0 — 02/12/2026
 - Fascia oraria di apertura: i segnali aprono trade solo da lunedì 15:30 a venerdì 19:00 (ora italiana); fuori fascia sono ignorati, anche per la seconda posizione dopo TP1. Indicata nella pagina Automatico; configurabile con `FINESTRA*` in `config.env`.
 

@@ -241,6 +241,23 @@ def window_text() -> str:
     return f"dal {c['start_txt']} al {c['end_txt']} (ora {'italiana' if c['tz'] == 'Europe/Rome' else c['tz']})"
 
 
+def wait_tick(mt5, sym: str, seconds: float = 5.0):
+    """Ultimo prezzo del simbolo. Subito dopo l'attivazione del simbolo (terminale appena aperto) MT5 può restituire bid/ask a 0: si aspetta fino a `seconds` secondi che arrivi una quotazione vera."""
+    t0 = time.time()
+    while True:
+        tick = mt5.symbol_info_tick(sym)
+        if tick is not None and tick.bid > 0 and tick.ask > 0:
+            return tick
+        if time.time() - t0 >= seconds:
+            return tick
+        time.sleep(0.25)
+
+
+def check_tick(tick, sym: str) -> None:
+    if tick is None or tick.bid <= 0 or tick.ask <= 0:
+        raise ValueError(f"MT5 non fornisce un prezzo valido per {sym} (bid {getattr(tick, 'bid', None)}, ask {getattr(tick, 'ask', None)}): mercato chiuso, simbolo non attivo nel Market Watch o terminale non collegato al broker. Non apro.")
+
+
 def broker_symbol(sym: str) -> str:
     """Primo nome candidato (compatibilità): MT5_SYMBOL può contenere più nomi separati da virgola; per la scelta vera, sul terminale del conto, vedi resolve_symbol."""
     return symbol_candidates(sym)[0]
@@ -328,7 +345,8 @@ def _execute(mt5, sig: dict, dry: bool = False, lots: float = LOTS, tag: str = "
     mine = [p for p in (mt5.positions_get() or []) if p.magic == MAGIC] + [o for o in (mt5.orders_get() or []) if o.magic == MAGIC]
     if mine:
         raise ValueError(f"c'è già un trade in corso su questo conto ({len(mine)} tra posizioni e ordini in attesa): ignoro il segnale finché non si chiude")
-    tick = mt5.symbol_info_tick(sym)
+    tick = wait_tick(mt5, sym)
+    check_tick(tick, sym)
     INFO.clear()
     INFO.update(bid=tick.bid, ask=tick.ask, spread=round(tick.ask - tick.bid, 5))
     spread, tp_dist = tick.ask - tick.bid, abs(sig["tp1"] - sig["entry"])
@@ -649,9 +667,9 @@ def open_followup(mt5, pending: dict, t: dict, bot) -> None:
     sym, buy = t["symbol"], t["side"] == "buy"
     why = ""
     acc = mt5.account_info()
-    info, tick = mt5.symbol_info(sym), mt5.symbol_info_tick(sym)
-    if acc is None or info is None or tick is None:
-        why = "MT5 non risponde"
+    info, tick = mt5.symbol_info(sym), wait_tick(mt5, sym, 3.0)
+    if acc is None or info is None or tick is None or tick.bid <= 0 or tick.ask <= 0:
+        why = "MT5 non risponde o non dà un prezzo valido"
     elif acc.trade_mode != mt5.ACCOUNT_TRADE_MODE_DEMO and not t.get("allow_real"):
         why = "conto reale senza consenso"
     elif [p for p in (mt5.positions_get() or []) if p.magic == MAGIC] + [o for o in (mt5.orders_get() or []) if o.magic == MAGIC]:
