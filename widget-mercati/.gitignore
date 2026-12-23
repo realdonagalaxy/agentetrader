@@ -1,0 +1,5 @@
+# File generati dal controllo del widget: nel repository restano solo i sorgenti
+*
+!.gitignore
+!widget.js
+!widget.json
